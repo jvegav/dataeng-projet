@@ -1,7 +1,7 @@
 """Smoke test of the Docker environment (issue #21), not the data pipeline (issue #13).
 
 Checks that Airflow reaches the warehouse, that 01_ddl.sql ran at the first start
-(schemas and dim_date filled) and that the offline sample is mounted.
+(schemas and dim_date filled), and that the offline sample is mounted.
 Trigger it by hand from the UI; every task must be green.
 """
 
@@ -35,8 +35,8 @@ def deserveat_smoke_test():
     def ddl_applied():
         hook = PostgresHook(postgres_conn_id=DW_CONN_ID)
         schemas = {r[0] for r in hook.get_records(
-            "SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('landing','staging','dw')")}
-        missing = {"landing", "staging", "dw"} - schemas
+            "SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('landing','bronze','staging','dw')")}
+        missing = {"landing", "bronze", "staging", "dw"} - schemas
         assert not missing, f"missing schemas: {sorted(missing)}"
         days = hook.get_first("SELECT count(*) FROM dw.dim_date")[0]
         assert days == 730, f"dw.dim_date has {days} rows, expected 730"

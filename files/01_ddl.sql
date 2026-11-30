@@ -1,9 +1,11 @@
 -- =====================================================================
 -- DeservEat - Database layout (PostgreSQL 15+ / PostGIS 3+)
 --
--- Three persistent zones (in Docker they live in the Postgres volume):
+-- Persistent database zones (in Docker they live in the Postgres volume):
 --   landing  raw files are kept unchanged on disk (data/raw/); this schema is
 --            reserved for the ingestion metadata of the Airflow DAG
+--   bronze   typed source snapshots loaded by Python/Airflow without business
+--            transformations
 --   staging  the processed CSV files (data/processed/p_*.csv) loaded as is,
 --            plus every rejected row with its reason (staging.rejected_rows)
 --   dw       production star schema: 7 dimensions + fact_calorie_burn

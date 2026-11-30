@@ -134,11 +134,12 @@ The architecture diagram also shows an offline sample of a few hundred recipes a
 | Lifecycle stage | Tools | Purpose |
 |---|---|---|
 | Source ingestion | Python, `requests`, CSV/ZIP readers | Download the recipe ZIP and monuments CSV, handle chunked reading, and record ingestion metadata. |
-| Landing storage | PostgreSQL and Docker volumes | Preserve raw, unchanged files and support replayable ingestion. |
+| Landing storage | Local files and ingestion metadata | Preserve raw, unchanged files and support replayable ingestion. |
 | Cleaning and validation | Apache Airflow tasks, Python and SQL | Select columns, normalise names and ingredients, handle invalid records, validate coordinates, deduplicate data and enforce referential integrity. |
-| Staging | PostgreSQL staging schemas | Store typed, cleaned tables before warehouse loading. |
-| Production warehouse | PostgreSQL/PostGIS | Build the star schema, surrogate keys, geography columns and analytical measures. |
-| Orchestration | Apache Airflow and Docker Compose | Schedule ingestion, quality gates and production transformations. |
+| Bronze storage | PostgreSQL `bronze` schema | Store typed source snapshots loaded by Python/Airflow without analytical transformations. |
+| Staging and operational warehouse | PostgreSQL/PostGIS `staging` and `dw` schemas | Load processed files, maintain SCD dimensions, and store the operational fact grain. |
+| Transformation and analytics | dbt `silver` and `gold` schemas | Clean bronze data, expose the dimensional analytical views, document them, and test them. |
+| Orchestration | Apache Airflow and Docker Compose | Schedule ingestion, quality gates, warehouse loading, and dbt transformations. |
 | Analytics and reporting | dbt gold views, SQL and Dashboard | Answer business questions and expose KPIs. |
 | Version control and reproducibility | Git, Docker Compose | Version pipeline code and run the local environment consistently. |
 
@@ -160,6 +161,8 @@ The architecture diagram also shows an offline sample of a few hundred recipes a
 - **MET reference data:** manually maintained seed CSV; static.
 - **Generated calorie-burning requests:** daily batch.
 - **Landing policy:** original files are preserved unchanged, with ingestion metadata and duplicate-load protection.
+- **Bronze policy:** every processed source snapshot is copied transactionally from `staging` to `bronze`; rerunning the same load replaces the snapshot without duplicating rows.
+- **Gold policy:** dbt creates gold views from silver and operational warehouse data. The dashboard reads gold; interactive requests are written transactionally to `dw` and are immediately visible through the gold views.
 
 ### Running the environment (Docker)
 
@@ -172,7 +175,7 @@ docker compose ps                 # postgres and airflow-webserver must be "heal
 ```
 
 - Airflow UI: http://localhost:8080 (user and password from `.env`). Trigger the `deserveat_smoke_test` DAG: its three tasks check the warehouse connection, the DDL and the offline sample.
-- Warehouse: `localhost:5432`, database `deserveat` (schemas `landing`, `staging`, `dw`; `search_path` = `dw, public`).
+- Warehouse: `localhost:5432`, database `deserveat` (schemas `landing`, `bronze`, `staging`, `dw`, plus dbt-created `silver` and `gold`; `search_path` = `dw, public`).
 - On the first start (empty volume) Postgres creates the Airflow metadata database and runs `files/01_ddl.sql`. Data is kept in the `pgdata` volume across restarts; `docker compose down -v` deletes it.
 - `SAMPLE=true` in `.env` (default) makes the pipeline read the versioned offline sample in `data/sample/`.
 
@@ -191,11 +194,12 @@ pytest tests --data real
 python scripts_data_prep/make_sample.py                   # rebuilds data/sample/ from data/raw/ (fixed seed)
 ```
 
-### Loading the warehouse (staging and dimensions)
+### Loading bronze, staging, and the operational warehouse
 
 Once the processed files exist (previous step), `src/loading/load_warehouse.py` loads them in one transaction:
 `TRUNCATE` + `COPY` of each `p_*.csv` into its `staging.*` table, the rejected rows (with their reason) into
-`staging.rejected_rows`, then `sql/load_dimensions.sql` merges staging into `dw`:
+`staging.rejected_rows`, copies the source snapshot into `bronze`, then
+`sql/load_dimensions.sql` merges staging into `dw`:
 
 | Dimension | Rule |
 |---|---|
@@ -209,6 +213,19 @@ export DW_DATABASE_URL=postgresql://deserveat:<password>@localhost:5432/deservea
 python src/loading/load_warehouse.py               # data/processed/ (SAMPLE=true: data/sample_run/processed/)
 python src/loading/load_warehouse.py               # second run: 0 inserted, 0 updated
 ```
+
+### Building dbt silver and gold
+
+The Airflow DAG runs this step automatically as its final task. To run it manually:
+
+```bash
+docker compose exec airflow-scheduler dbt build \
+  --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
+```
+
+The dbt project creates four silver cleaning views, seven gold dimension views, and
+the `gold.fact_calorie_burn` view. The YAML files document the models and run
+not-null, uniqueness, and relationship tests.
 
 ### Generating synthetic users and requests
 
