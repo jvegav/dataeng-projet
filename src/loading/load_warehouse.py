@@ -71,6 +71,21 @@ def copy_into_staging(cur, table, path):
     return cur.fetchone()[0]
 
 
+def refresh_bronze_snapshot(cur, table):
+    """Copy the loaded source snapshot into the medallion bronze schema."""
+    cur.execute(sql.SQL("TRUNCATE bronze.{}").format(sql.Identifier(table)))
+    cur.execute(sql.SQL("INSERT INTO bronze.{} SELECT * FROM staging.{}").format(
+        sql.Identifier(table), sql.Identifier(table)))
+
+
+def ensure_bronze_tables(cur):
+    """Support existing Postgres volumes created before the bronze layer."""
+    cur.execute("CREATE SCHEMA IF NOT EXISTS bronze")
+    for table in ("recipes", "restaurants", "landmarks", "activities"):
+        cur.execute(sql.SQL("CREATE TABLE IF NOT EXISTS bronze.{} (LIKE staging.{})").format(
+            sql.Identifier(table), sql.Identifier(table)))
+
+
 def replace_rejected_rows(cur, source, path):
     """Replace the rejected rows of one source by the rows of its p_*_rejected.csv file."""
     cur.execute("DELETE FROM staging.rejected_rows WHERE source = %s", (source,))
@@ -98,8 +113,10 @@ def load(conn, processed_dir=PROCESSED_DIR):
     summary = {"staging": {}, "rejected_rows": {}, "dimensions": {}}
     try:
         with conn.cursor() as cur:
+            ensure_bronze_tables(cur)
             for table, kept, rejected in SOURCES:
                 summary["staging"][table] = copy_into_staging(cur, table, processed_dir / kept)
+                refresh_bronze_snapshot(cur, table)
                 if rejected:
                     summary["rejected_rows"][table] = replace_rejected_rows(cur, table, processed_dir / rejected)
             cur.execute(LOAD_DIMENSIONS_SQL.read_text(encoding="utf-8"))

@@ -1,0 +1,18 @@
+name: deserveat
+version: '1.0.0'
+config-version: 2
+
+profile: deserveat
+
+model-paths: [models]
+test-paths: [tests]
+clean-targets: [target, dbt_packages]
+
+models:
+  deserveat:
+    silver:
+      +schema: silver
+      +materialized: view
+    gold:
+      +schema: gold
+      +materialized: view

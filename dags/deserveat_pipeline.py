@@ -94,7 +94,12 @@ def deserveat_pipeline():
         print({"checks": results, "counts": counts})
         return {"checks": results, "counts": counts}
 
-    ingest >> load_dimensions() >> generate_requests() >> run_quality_checks()
+    dbt_build = BashOperator(
+        task_id="dbt_build_and_test",
+        bash_command="dbt build --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt",
+    )
+
+    ingest >> load_dimensions() >> generate_requests() >> run_quality_checks() >> dbt_build
 
 
 deserveat_pipeline()

@@ -52,7 +52,7 @@
           <span><span class="mr-1 inline-block h-3 w-3 rounded bg-terracotta align-middle"></span>Restaurant</span>
           <span><span class="mr-1 inline-block h-3 w-3 rounded-full bg-violet align-middle"></span>Landmark stop</span>
           <span><span class="mr-1 inline-block h-3 w-3 rounded-full bg-cocoa align-middle"></span>Restaurant waypoint</span>
-          <span><span class="mr-1 inline-block h-2 w-2 rounded-full bg-violet/50 align-middle"></span>Other landmarks in <code>dw.dim_landmark</code></span>
+          <span><span class="mr-1 inline-block h-2 w-2 rounded-full bg-violet/50 align-middle"></span>Other landmarks in <code>gold.dim_landmark</code></span>
         </div>
       </div>
 
@@ -103,7 +103,7 @@
           </div>
 
           <button id="burn-btn" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-terracotta px-5 py-4 text-sm font-extrabold text-white shadow-[0_12px_28px_rgba(217,93,57,.22)] transition hover:-translate-y-0.5 hover:bg-[#c94f2f] disabled:opacity-60">🔥 Burn it — log this request</button>
-          <p id="status" class="mt-2 px-1 text-xs text-cocoa">Fill the form: each click writes one row in <code>dw.fact_calorie_burn</code>.</p>
+          <p id="status" class="mt-2 px-1 text-xs text-cocoa">Fill the form: each click writes one row exposed through <code>gold.fact_calorie_burn</code>.</p>
         </section>
 
         <section id="result" class="hidden space-y-3">
@@ -121,7 +121,7 @@
     </div>
 
     <section class="card p-5 sm:p-6">
-      <div class="mb-3 flex flex-wrap items-end justify-between gap-2"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-terracotta">Live fact table</p><h2 class="text-lg font-extrabold">Latest rows in <code>dw.fact_calorie_burn</code></h2></div><p class="text-xs text-cocoa">Click a row to draw its itinerary. Generated rows show start → restaurant → end; rows from this page show every stop.</p></div>
+      <div class="mb-3 flex flex-wrap items-end justify-between gap-2"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-terracotta">Live fact table</p><h2 class="text-lg font-extrabold">Latest rows in <code>gold.fact_calorie_burn</code></h2></div><p class="text-xs text-cocoa">Click a row to draw its itinerary. Generated rows show start → restaurant → end; rows from this page show every stop.</p></div>
       <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="text-cocoa"><tr class="border-b border-charcoal/10"><th class="py-2 pr-3">#</th><th class="pr-3">When (Lyon)</th><th class="pr-3">User</th><th class="pr-3">Recipe</th><th class="pr-3">Restaurant</th><th class="pr-3">Activity</th><th class="pr-3 text-right">kcal</th><th class="pr-3 text-right">min</th><th class="pr-3 text-right">km</th><th class="pr-3">End landmark</th><th class="text-right">Stops</th></tr></thead><tbody id="recent"></tbody></table></div>
     </section>
   </section>

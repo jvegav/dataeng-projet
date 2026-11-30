@@ -1,5 +1,79 @@
 # Deserveat — Food Calories to Physical Activities and Routes in Lyon
 
+## Quick start (Docker)
+
+Run all commands from this folder. Docker Desktop must be running.
+
+```bash
+cp .env.example .env                 # PowerShell: Copy-Item .env.example .env
+docker compose up -d --build
+docker compose ps                     # postgres and airflow services should be healthy
+docker compose exec airflow-scheduler python /opt/airflow/scripts_data_prep/run_pipeline.py
+docker compose exec airflow-scheduler python /opt/airflow/src/loading/load_warehouse.py
+docker compose exec airflow-scheduler python /opt/airflow/src/generation/generate_requests.py
+```
+
+Open Airflow at <http://localhost:8080>, enable `deserveat_pipeline`, and trigger it.
+The DAG runs ingestion, bronze loading, warehouse loading, daily fact generation,
+quality checks, then `dbt build` (silver/gold models and tests). The dashboard is at
+<http://localhost:8000>.
+
+The dashboard reads from the dbt `gold` views. A **Burn it** action is first saved
+transactionally in `dw` (the operational source), and the gold views expose it
+immediately; the next dbt build also validates the gold layer.
+
+If the Airflow log reports that the PostgreSQL dbt adapter is experimental, rebuild
+the Airflow image so the dbt dependency and adapter flag are applied:
+
+```bash
+docker compose build --no-cache airflow-init airflow-webserver airflow-scheduler dashboard
+docker compose up -d --force-recreate
+```
+
+The default `SAMPLE=true` uses versioned offline files. To use real files, place
+`r_recipes.zip`, `r_landmarks.csv`, and `r_restaurant_data_kaggles.csv` in
+`data/raw/`, set `SAMPLE=false` in `.env`, and repeat the two ingestion/loading
+commands. Never commit raw files or credentials.
+
+### Data volumes
+
+The dimensions command above is shared by every volume. Then choose one fact load:
+
+```bash
+# Tiny: one week
+docker compose exec airflow-scheduler python /opt/airflow/src/generation/generate_requests.py --start 2026-11-23 --end 2026-11-29
+# Small: one month
+docker compose exec airflow-scheduler python /opt/airflow/src/generation/generate_requests.py --start 2026-11-01 --end 2026-11-30 --max-per-day 4
+# Medium: one year, busier
+docker compose exec airflow-scheduler python /opt/airflow/src/generation/generate_requests.py --users 100 --min-per-day 10 --max-per-day 20
+# Large: two years, busier
+docker compose exec airflow-scheduler python /opt/airflow/src/generation/generate_requests.py --start 2026-01-01 --end 2027-12-31 --users 200 --min-per-day 20 --max-per-day 40
+```
+
+All loaders are idempotent: repeating the same command does not create duplicates.
+The same seed creates the same request keys; use another `--seed` or period to add
+data. Check the result with:
+
+```bash
+docker compose exec postgres psql -U deserveat -d deserveat -c "SELECT count(*) facts FROM dw.fact_calorie_burn; SELECT count(*) bronze_recipes FROM bronze.recipes;"
+```
+
+To rebuild from empty storage, use `docker compose down -v` (this deletes all
+warehouse data), then `docker compose up -d` and repeat the loads.
+
+## Project 2 compliance
+
+| Requirement | Repository evidence |
+|---|---|
+| Two sources, parameterization, DQ, idempotency | `scripts_data_prep/`, `dags/deserveat_pipeline.py`, loader uniqueness constraints and quality gate |
+| Postgres + medallion layers | `files/01_ddl.sql`: `bronze`, `staging`, `dw`; Python loads bronze snapshots |
+| dbt silver/gold | `dbt/`: four silver models, seven gold dimensions, one gold fact, YAML tests/docs |
+| Airflow + dbt integration | final `dbt_build_and_test` task in `deserveat_pipeline` |
+| Analytical queries | `analytics/queries.sql` (Q1–Q8) |
+| Documentation/report deliverables | README, diagrams, and AI disclosure are present; add final Airflow/dbt screenshots and submit a max-five-page `Report.pdf` with confirmed member roles/contributions |
+
+
+
 ## 1. Business Brief
 
 ### Objective
@@ -65,7 +139,7 @@ The architecture diagram also shows an offline sample of a few hundred recipes a
 | Staging | PostgreSQL staging schemas | Store typed, cleaned tables before warehouse loading. |
 | Production warehouse | PostgreSQL/PostGIS | Build the star schema, surrogate keys, geography columns and analytical measures. |
 | Orchestration | Apache Airflow and Docker Compose | Schedule ingestion, quality gates and production transformations. |
-| Analytics and reporting | SQL and Dashboard | Answer business questions and expose KPIs. |
+| Analytics and reporting | dbt gold views, SQL and Dashboard | Answer business questions and expose KPIs. |
 | Version control and reproducibility | Git, Docker Compose | Version pipeline code and run the local environment consistently. |
 
 ## 4. Data Architecture

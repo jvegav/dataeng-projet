@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: bronze
+    schema: bronze
+    description: Raw typed snapshots loaded by the Airflow/Python ingestion task.
+    tables:
+      - name: recipes
+      - name: restaurants
+      - name: landmarks
+      - name: activities

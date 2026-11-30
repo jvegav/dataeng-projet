@@ -31,14 +31,14 @@ GROUP BY weight_band ORDER BY weight_band;
 -- Q6: restaurants most associated with requests
 SELECT r.restaurant_name, COUNT(*) AS requests
 FROM dw.fact_calorie_burn f JOIN dw.dim_restaurant r USING (restaurant_key)
-GROUP BY r.restaurant_key ORDER BY requests DESC LIMIT 20;
+GROUP BY r.restaurant_key, r.restaurant_name ORDER BY requests DESC LIMIT 20;
 
 -- Q7: landmark inclusion rate and most selected landmarks
 SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE landmark_key IS NOT NULL) / NULLIF(COUNT(*), 0), 1)
        AS landmark_inclusion_pct FROM dw.fact_calorie_burn;
 SELECT l.building_name, COUNT(*) AS requests
 FROM dw.fact_calorie_burn f JOIN dw.dim_landmark l USING (landmark_key)
-GROUP BY l.landmark_key ORDER BY requests DESC LIMIT 20;
+GROUP BY l.landmark_key, l.building_name ORDER BY requests DESC LIMIT 20;
 
 -- Q8: average distance by activity and recipe category
 SELECT a.activity_name, COALESCE(r.category, 'unknown') AS recipe_category,

@@ -8,12 +8,13 @@ Read endpoints
     GET  /api/search      recipe or restaurant autocomplete (?q=..&kind=recipe|restaurant)
     GET  /api/options     activities and known users for the planner form
     GET  /api/insights    answers to the 8 business questions of the README (one block per question)
-    GET  /api/recent      latest facts written to dw.fact_calorie_burn
+GET  /api/recent      latest facts exposed by gold.fact_calorie_burn
     GET  /api/fact?id=N   route of one fact (route_steps, or start / restaurant / end when not stored)
     GET  /api/route       legacy preview from an existing fact (kept for compatibility)
 
 Write endpoint
-    POST /api/requests    one calorie-burning request from the UI = one new row in dw.fact_calorie_burn
+POST /api/requests    one calorie-burning request from the UI; it is written transactionally to dw,
+                      then exposed through the gold views
                           (+ its dw.dim_itinerary row, + a new dw.dim_user SCD2 version if the weight changed)
 
 How a request is turned into a fact (POST /api/requests), in one transaction:
@@ -52,6 +53,24 @@ IDEAL_LEG_KM = 1.5                       # target hop length when the distance t
 RESTAURANT_PENALTY = 0.5                 # a restaurant waypoint must be clearly better than a landmark
 
 
+class GoldReadCursor(RealDictCursor):
+    """Route read-only dashboard SQL from legacy dw names to dbt gold views.
+
+    The write endpoint deliberately uses a normal cursor and writes to dw, the
+    operational source. Gold models are views, so dashboard reads see the new
+    fact immediately without rebuilding a table during every button click.
+    """
+
+    def execute(self, query, vars=None):
+        if isinstance(query, str):
+            query = query.replace("dw.", "gold.")
+        return super().execute(query, vars)
+
+
+def read_cursor(conn):
+    return conn.cursor(cursor_factory=GoldReadCursor)
+
+
 @contextmanager
 def connect():
     """A connection that commits (or rolls back on error) and is always closed."""
@@ -80,7 +99,7 @@ def fetch_dashboard(food="", activity="walk", landmark="yes"):
                           OR COALESCE(r.category, '') ILIKE %(food)s)""" if food else ""
     params = {"food": f"%{food}%", "activity": activity_pattern, "want_landmark": landmark == "yes"}
 
-    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with connect() as conn, read_cursor(conn) as cur:
         cur.execute("""
             SELECT count(*) AS total_requests,
                    round(avg(duration_min), 1) AS avg_duration_min,
@@ -132,7 +151,7 @@ def fetch_dashboard(food="", activity="walk", landmark="yes"):
 
 def search_foods(query, kind="recipe"):
     """Recipe or restaurant suggestions for the autocomplete inputs (with their source_id)."""
-    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with connect() as conn, read_cursor(conn) as cur:
         if kind == "restaurant":
             cur.execute("""
                 SELECT rest.source_id::text AS source_id, rest.restaurant_name AS name,
@@ -162,7 +181,7 @@ def search_foods(query, kind="recipe"):
 
 
 def fetch_options():
-    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with connect() as conn, read_cursor(conn) as cur:
         cur.execute("""SELECT activity_key, activity_name, met_value, speed_kmh, intensity
                        FROM dw.dim_activity ORDER BY speed_kmh""")
         activities = [floats(dict(r), "met_value", "speed_kmh") for r in cur.fetchall()]
@@ -397,7 +416,7 @@ def create_request(body):
 # ---------------------------------------------------------------------------------------------------
 
 def fetch_recent(limit=12):
-    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with connect() as conn, read_cursor(conn) as cur:
         cur.execute("""
             SELECT f.calorie_burn_key, f.requested_at, u.user_id, u.weight_kg, r.title AS recipe,
                    rest.restaurant_name AS restaurant, a.activity_name, f.kcal_to_burn,
@@ -418,7 +437,7 @@ def fetch_recent(limit=12):
 
 def fetch_fact(fact_key):
     """Route of a fact: its stored route_steps, or start -> restaurant -> end for generated facts."""
-    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with connect() as conn, read_cursor(conn) as cur:
         cur.execute("""
             SELECT f.calorie_burn_key, r.title AS recipe, r.kcal_per_serving AS calories,
                    rest.restaurant_name AS restaurant, a.activity_name, f.duration_min, f.distance_km,
@@ -540,7 +559,8 @@ INSIGHT_QUERIES = {
         SELECT rest.restaurant_name AS label, rest.food_type, rest.overall_rating AS rating, count(*) AS requests,
                round(avg(f.kcal_to_burn)) AS avg_kcal
         FROM dw.fact_calorie_burn f JOIN dw.dim_restaurant rest USING (restaurant_key)
-        GROUP BY rest.restaurant_key ORDER BY requests DESC, rest.overall_rating DESC NULLS LAST LIMIT 10""",
+        GROUP BY rest.restaurant_key, rest.restaurant_name, rest.food_type, rest.overall_rating
+        ORDER BY requests DESC, rest.overall_rating DESC NULLS LAST LIMIT 10""",
     "q7_rate": """
         SELECT count(*) FILTER (WHERE landmark_key IS NOT NULL) AS with_landmark,
                count(*) FILTER (WHERE landmark_key IS NULL) AS without_landmark,
@@ -549,7 +569,8 @@ INSIGHT_QUERIES = {
     "q7_top": """
         SELECT l.building_name || ' · ' || COALESCE(l.address, l.commune, '') AS label, count(*) AS requests
         FROM dw.fact_calorie_burn f JOIN dw.dim_landmark l USING (landmark_key)
-        GROUP BY l.landmark_key, l.building_name, l.commune ORDER BY requests DESC LIMIT 10""",
+        GROUP BY l.landmark_key, l.building_name, l.address, l.commune
+        ORDER BY requests DESC LIMIT 10""",
     "q8": f"""
         SELECT {ACTIVITY_TYPE} AS type, {COURSE} AS course, round(avg(f.distance_km), 2) AS avg_km,
                min(f.distance_km) AS min_km, max(f.distance_km) AS max_km, count(*) AS requests
@@ -560,7 +581,7 @@ INSIGHT_QUERIES = {
 
 def fetch_insights():
     result = {}
-    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with connect() as conn, read_cursor(conn) as cur:
         for name, query in INSIGHT_QUERIES.items():
             cur.execute(query)
             rows = [dict(r) for r in cur.fetchall()]
@@ -658,7 +679,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 def calculate_route(recipe, restaurant, activity, visit_landmark, start_mode, start_lat=None, start_lng=None):
     """Preview a route from an EXISTING fact (read-only); the planner now uses POST /api/requests."""
-    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with connect() as conn, read_cursor(conn) as cur:
         cur.execute("""
             SELECT r.title AS recipe, r.kcal_per_serving AS calories,
                    rest.restaurant_name AS restaurant, rest.lat AS restaurant_lat, rest.lng AS restaurant_lng,

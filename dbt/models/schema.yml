@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: stg_recipes
+    description: Cleaned recipe records from bronze.
+    columns:
+      - name: source_id
+        tests: [not_null, unique]
+      - name: title
+        tests: [not_null]
+  - name: dim_recipe
+    description: Gold recipe dimension.
+  - name: dim_restaurant
+    description: Gold restaurant dimension.
+  - name: dim_landmark
+    description: Gold heritage landmark dimension.
+  - name: dim_activity
+    description: Gold physical activity dimension.
+  - name: dim_user
+    description: Gold user dimension, including SCD2 versions.
+  - name: dim_itinerary
+    description: Gold itinerary dimension used by the dashboard.
+  - name: dim_date
+    description: Gold calendar dimension.
+  - name: fact_calorie_burn
+    description: Gold calorie-burning request fact.
+    columns:
+      - name: calorie_burn_key
+        tests: [not_null, unique]
+      - name: recipe_key
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_recipe')
+                field: recipe_key

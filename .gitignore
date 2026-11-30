@@ -25,3 +25,5 @@ __pycache__/
 # Docker: real passwords stay local (.env.example is the template)
 .env
 logs/
+dbt/target/
+dbt/logs/

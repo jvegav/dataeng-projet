@@ -21,6 +21,7 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS btree_gist;   -- '=' on TEXT inside the SCD2 exclusion constraint
 
 CREATE SCHEMA IF NOT EXISTS landing;
+CREATE SCHEMA IF NOT EXISTS bronze;
 CREATE SCHEMA IF NOT EXISTS staging;
 CREATE SCHEMA IF NOT EXISTS dw;
 
@@ -73,6 +74,12 @@ CREATE TABLE IF NOT EXISTS staging.activities (
     met_value      NUMERIC(4,2),
     intensity      INT
 );
+
+-- Bronze snapshots are loaded by Airflow/Python without business transformations.
+CREATE TABLE IF NOT EXISTS bronze.recipes (LIKE staging.recipes);
+CREATE TABLE IF NOT EXISTS bronze.restaurants (LIKE staging.restaurants);
+CREATE TABLE IF NOT EXISTS bronze.landmarks (LIKE staging.landmarks);
+CREATE TABLE IF NOT EXISTS bronze.activities (LIKE staging.activities);
 
 -- Every row rejected by the processing scripts (p_*_rejected.csv) or by a load step,
 -- with the rule it violated. row_data keeps the whole original row.

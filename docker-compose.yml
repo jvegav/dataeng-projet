@@ -20,6 +20,8 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
     AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    # dbt 2.x currently treats the PostgreSQL adapter as experimental.
+    DBT_ALLOW_EXPERIMENTAL_ADAPTERS: "true"
     # Connection used by the DAGs (conn_id "deserveat_dw")
     AIRFLOW_CONN_DESERVEAT_DW: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     # Same database for the command-line loaders (src/loading, src/generation)
@@ -35,6 +37,7 @@ x-airflow-common: &airflow-common
     - ./files:/opt/airflow/files
     - ./sql:/opt/airflow/sql
     - ./src:/opt/airflow/src
+    - ./dbt:/opt/airflow/dbt
     - ./tests:/opt/airflow/tests
     - airflow-logs:/opt/airflow/logs
   user: "${AIRFLOW_UID:-50000}:0"
