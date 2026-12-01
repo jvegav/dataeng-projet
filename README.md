@@ -1,5 +1,31 @@
 # Deserveat — Food Calories to Physical Activities and Routes in Lyon
 
+## Required raw files (download before running the project)
+
+The required raw files are available in the shared project [Drive](https://insalyonfrance-my.sharepoint.com/:u:/g/personal/jvegavalbu_insa-lyon_fr/IQA_uPsV61WLToEcWbBFEjfcAS_-UvytSePqf1loy9authk?e=Jk8RDc). Please download
+them before running the ingestion pipeline and place them in `data/raw/` with the
+following names:
+
+- `r_landmarks.csv`
+- `r_recipes.zip`
+- `r_restaurant_data_kaggles.csv`
+
+If the files cannot be retrieved from the shared Drive, they can be downloaded
+individually from the original sources below. This alternative procedure is
+provided because GitLab may not allow the ZIP file to be downloaded directly in
+some environments, while the restaurant dataset requires a Kaggle login.
+
+| File | Download source |
+|---|---|
+| `r_landmarks.csv` | [Protected historical monuments — data.gouv.fr](https://www.data.gouv.fr/datasets/immeubles-proteges-au-titre-des-monuments-historiques-2) |
+| `r_recipes.zip` | [Connected Recipe Data Set — GitLab](https://gitlab.com/felix134/connected-recipe-data-set/-/blob/master/data/hummus_data/raw/recipes.zip?ref_type=heads) |
+| `r_restaurant_data_kaggles.csv` | [Lyon Restaurant Reviews — Kaggle](https://www.kaggle.com/datasets/launay10christian/lyon-restaurant-reviews-dataset) |
+
+After downloading the files, verify that they are located at
+`data/raw/r_landmarks.csv`, `data/raw/r_recipes.zip`, and
+`data/raw/r_restaurant_data_kaggles.csv`. The raw files are intentionally not
+committed to the repository because of their size and/or source licensing terms.
+
 ## Quick start (Docker)
 
 Run all commands from this folder. Docker Desktop must be running.
